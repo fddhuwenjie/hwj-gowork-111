@@ -1,0 +1,4 @@
+package service
+import("testing";"time")
+func TestCalibrationBoundaryRemainsCovered(t *testing.T){e:=newTestEnv(t);wb,_,_:=e.scaffold();s,_:=e.svc.CreateSensor(e.ctx,wb,"B","wellhead",0,40,.5);st,en:=planWindow();if _,err:=e.svc.CalibrateSensor(e.ctx,s.ID,s.Version,st,30,0,40,5,30,st,en);err!=nil{t.Fatal(err)};got,_:=e.svc.GetSensor(e.ctx,s.ID);if !got.CalibrationCovers(5,30,st,en){t.Fatalf("边界失效: %+v",got)}}
+func TestAnnotationControlCalibrationBoundaryRemainsCovered(t *testing.T){e:=newTestEnv(t);wb,_,_:=e.scaffold();s,_:=e.svc.CreateSensor(e.ctx,wb,"C","wellhead",0,40,.5);st,en:=planWindow();cal:=st.Add(-time.Hour);if _,err:=e.svc.CalibrateSensor(e.ctx,s.ID,s.Version,cal,40,0,40,5,30,st,en);err!=nil{t.Fatal(err)};got,_:=e.svc.GetSensor(e.ctx,s.ID);if !got.CalibrationCovers(5,30,st,en){t.Fatal("内部区间本应覆盖")}}
