@@ -195,7 +195,7 @@ func (r *ReadingRepo) TrendByWellbore(ctx context.Context, q store.Querier, well
 	rows, err := q.QueryContext(ctx,
 		`SELECT `+readingCols+` FROM pressure_reading WHERE sensor_id IN
 		   (SELECT id FROM pressure_sensor WHERE wellbore_id = ?)
-		 AND measured_at > ? AND measured_at <= ? ORDER BY measured_at ASC, id ASC`,
+		 AND measured_at >= ? AND measured_at <= ? ORDER BY measured_at ASC, id ASC`,
 		wellboreID, from, to)
 	if err != nil {
 		return nil, err

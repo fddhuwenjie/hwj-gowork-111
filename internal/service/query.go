@@ -81,7 +81,9 @@ func (s *Service) GroupPressureTrend(ctx context.Context, groupID int64, from, t
 	}
 	var out []WellboreTrend
 	if out == nil { out = make([]WellboreTrend, 0) }
-	fromStr, toStr := domain.FormatTime(from.Add(time.Second)), domain.FormatTime(to)
+	// 时间窗为闭区间 [from, to]：起点与终点采集时刻都必须包含在结果中，
+	// 不能因边界读数的采集时刻恰好等于窗口起点而丢弃起始点。
+	fromStr, toStr := domain.FormatTime(from), domain.FormatTime(to)
 	for _, w := range wellbores {
 		readings, err := s.Readings.TrendByWellbore(ctx, s.txm.DB(), w.ID, fromStr, toStr)
 		if err != nil {
