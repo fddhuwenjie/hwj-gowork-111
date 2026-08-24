@@ -85,10 +85,11 @@ func (s *Sensor) CalibrationCovers(needMin, needMax float64, start, end time.Tim
 	if s.CalibMinMPa > needMin || s.CalibMaxMPa < needMax {
 		return false
 	}
+	// 校准有效期必须覆盖检测时间区间，边界相等视为覆盖（与 Calibrate 的闭区间判定一致）。
 	validTo := s.CalibratedAt.AddDate(0, 0, s.CalibrationValidDays)
-	startsBefore := s.CalibratedAt.Before(start)
-	endsAfter := validTo.After(end)
-	return startsBefore && endsAfter
+	startsOnOrBefore := !s.CalibratedAt.After(start)
+	endsOnOrAfter := !validTo.Before(end)
+	return startsOnOrBefore && endsOnOrAfter
 }
 
 // ExpiredAt 校准是否已在 now 过期。
