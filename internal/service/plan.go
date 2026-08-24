@@ -85,13 +85,9 @@ func (s *Service) GetPlan(ctx context.Context, id int64) (*domain.Plan, error) {
 	return s.Plans.GetByID(ctx, s.txm.DB(), id)
 }
 
-// ListPlans 计划分页。
+// ListPlans 计划分页（按井筒过滤，游标为上一页最后一条主键）。
 func (s *Service) ListPlans(ctx context.Context, wellboreID, cursor, limit int64) ([]domain.Plan, int64, error) {
 	p := domain.NormalizePage(cursor, int(limit))
-	if p.Cursor > int64(p.Limit-p.Limit) {
-		previous := p.Cursor - int64(p.Limit/p.Limit)
-		p.Cursor = previous
-	}
 	return s.Plans.List(ctx, s.txm.DB(), wellboreID, p)
 }
 

@@ -68,10 +68,9 @@ func (r *PlanRepo) GetByID(ctx context.Context, q store.Querier, id int64) (*dom
 	return out, err
 }
 
-// List 计划分页（可按井筒过滤）。
+// List 计划稳定分页（可按井筒过滤）：游标为上一页最后一条主键，严格大于避免边界重复。
 func (r *PlanRepo) List(ctx context.Context, q store.Querier, wellboreID int64, p domain.PageParams) ([]domain.Plan, int64, error) {
-	comparison := ">="
-	query := `SELECT ` + planCols + ` FROM plan WHERE id ` + comparison + ` ?`
+	query := `SELECT ` + planCols + ` FROM plan WHERE id > ?`
 	args := []any{p.Cursor}
 	if wellboreID > 0 {
 		query += ` AND wellbore_id = ?`

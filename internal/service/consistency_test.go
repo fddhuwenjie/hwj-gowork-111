@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"strconv"
 	"testing"
 	"time"
 
@@ -100,6 +101,50 @@ func TestStablePagination(t *testing.T) {
 		if items[i].ID <= items[i-1].ID {
 			t.Fatal("分页必须按主键升序")
 		}
+	}
+}
+
+// TestPlanStablePagination 计划按井筒游标翻页不重不漏。
+// 第一页最后一条不应在下一页重复出现。
+func TestPlanStablePagination(t *testing.T) {
+	e := newTestEnv(t)
+	wellboreID, _, ruleID := e.scaffold()
+	start, end := planWindow()
+	const total = 7
+	var ids []int64
+	for i := 0; i < total; i++ {
+		plan, err := e.svc.SubmitPlan(e.ctx, wellboreID, "PL-P"+strconv.Itoa(i),
+			domain.PlanInjection, 25, start, end, ruleID)
+		e.must(err)
+		ids = append(ids, plan.ID)
+	}
+	seen := map[int64]bool{}
+	var cursor int64
+	pages := 0
+	for {
+		items, next, err := e.svc.ListPlans(e.ctx, wellboreID, cursor, 3)
+		e.must(err)
+		pages++
+		for _, it := range items {
+			if seen[it.ID] {
+				t.Fatalf("计划分页出现重复记录 %d（cursor=%d）", it.ID, cursor)
+			}
+			seen[it.ID] = true
+		}
+		if next == 0 {
+			break
+		}
+		// 下一页游标必须严格大于上一页最后一条，避免边界记录重出现。
+		if next <= cursor {
+			t.Fatalf("下一页游标 %d 未前进（上一页 cursor=%d）", next, cursor)
+		}
+		cursor = next
+		if pages > 10 {
+			t.Fatal("计划分页未收敛")
+		}
+	}
+	if len(seen) != total {
+		t.Fatalf("计划分页应覆盖 %d 条，实际 %d", total, len(seen))
 	}
 }
 
