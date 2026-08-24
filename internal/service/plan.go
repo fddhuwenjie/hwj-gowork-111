@@ -149,15 +149,12 @@ func (s *Service) ComputeConflicts(ctx context.Context, q store.Querier, plan *d
 	return conflicts, nil
 }
 
-// NeighborCheck 相邻井影响校核：无阻断冲突则计划进入 neighbor_checked。
+// NeighborCheck 相邻井影响校核：存在阻断冲突则驳回，仅有 warning 提示时保留并进入 neighbor_checked。
 func (s *Service) NeighborCheck(ctx context.Context, planID, version int64) ([]PlanConflict, error) {
 	var conflicts []PlanConflict
 	err := s.txm.WithTx(ctx, func(tx *sql.Tx) error {
 		plan, err := s.Plans.GetByID(ctx, tx, planID)
 		if err != nil {
-			return err
-		}
-		if err := plan.Transit(domain.PlanNeighborChecked); err != nil {
 			return err
 		}
 		conflicts, err = s.ComputeConflicts(ctx, tx, plan)
@@ -170,11 +167,15 @@ func (s *Service) NeighborCheck(ctx context.Context, planID, version int64) ([]P
 				blocking++
 			}
 		}
-		resultJSON, _ := json.Marshal(conflicts)
+		// 阻断冲突 → 驳回；warning 提示 → 继续处理并进入 neighbor_checked。
 		to := domain.PlanNeighborChecked
-		if len(conflicts) > 0 {
+		if blocking > 0 {
 			to = domain.PlanRejected
 		}
+		if err := plan.Transit(to); err != nil {
+			return err
+		}
+		resultJSON, _ := json.Marshal(conflicts)
 		if err := s.Plans.SaveNeighborCheck(ctx, tx, planID, version,
 			string(resultJSON), to, domain.FormatTime(s.clk.Now())); err != nil {
 			return err

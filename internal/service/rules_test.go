@@ -178,3 +178,51 @@ func TestNeighborConflict(t *testing.T) {
 		t.Fatalf("存在阻断冲突的计划应被驳回，实际 %s", p2.Status)
 	}
 }
+
+// TestNeighborWarningNotBlocking 同向计划时间窗重叠应保留为 warning 提示并允许继续处理，而非被驳回。
+func TestNeighborWarningNotBlocking(t *testing.T) {
+	e := newTestEnv(t)
+	site, err := e.svc.CreateSite(e.ctx, "S1", "库", "")
+	e.must(err)
+	grp, err := e.svc.CreateGroup(e.ctx, site.ID, "G1", "组")
+	e.must(err)
+	// 两口同向（注气）井。
+	wb1, err := e.svc.CreateWellbore(e.ctx, grp.ID, "W-INJ1", "注气井一", domain.WellInjection, domain.RiskLow, 1000)
+	e.must(err)
+	wb2, err := e.svc.CreateWellbore(e.ctx, grp.ID, "W-INJ2", "注气井二", domain.WellInjection, domain.RiskLow, 1000)
+	e.must(err)
+	for _, wb := range []*domain.Wellbore{wb1, wb2} {
+		_, err = e.svc.AddCasing(e.ctx, wb.ID, 1, "生产套管", 177.8, 8, 0, 900, "N80")
+		e.must(err)
+		_, err = e.svc.CompleteStructure(e.ctx, wb.ID, 1)
+		e.must(err)
+	}
+	rv, err := e.svc.CreateRule(e.ctx, "RV1", "规则", 30, 5, 2, 40, 2, 60)
+	e.must(err)
+	if _, err := e.svc.PublishRule(e.ctx, rv.ID, 1); err != nil {
+		e.must(err)
+	}
+	start, end := planWindow()
+	p1, err := e.svc.SubmitPlan(e.ctx, wb1.ID, "PL-INJ1", domain.PlanInjection, 25, start, end, rv.ID)
+	e.must(err)
+	if _, err := e.svc.NeighborCheck(e.ctx, p1.ID, p1.Version); err != nil {
+		e.must(err)
+	}
+	// 第二个同向计划，与 p1 时间窗重叠 → 应为 warning 提示，计划进入 neighbor_checked。
+	p2, err := e.svc.SubmitPlan(e.ctx, wb2.ID, "PL-INJ2", domain.PlanInjection, 20, start, end, rv.ID)
+	e.must(err)
+	conflicts, err := e.svc.NeighborCheck(e.ctx, p2.ID, p2.Version)
+	e.must(err)
+	if len(conflicts) == 0 || conflicts[0].Level != "warning" {
+		t.Fatalf("同向重叠应为 warning 提示: %+v", conflicts)
+	}
+	p2, err = e.svc.GetPlan(e.ctx, p2.ID)
+	e.must(err)
+	if p2.Status != domain.PlanNeighborChecked {
+		t.Fatalf("同向重叠应保留为提示并继续，应进入 neighbor_checked，实际 %s", p2.Status)
+	}
+	// warning 提示应被持久化到校核结果，供后续环节查阅。
+	if p2.NeighborCheckResult == "" {
+		t.Fatal("校核结果应持久化 warning 冲突条目")
+	}
+}
