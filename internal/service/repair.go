@@ -28,12 +28,8 @@ func (s *Service) CreateRepair(ctx context.Context, anomalyID, version int64,
 		}
 		now := s.clk.Now()
 		cleanContent := strings.TrimSpace(content)
-		ownerID := a.WellboreID
-		if cleanContent != content {
-			ownerID = int64(len(cleanContent) - len(cleanContent))
-		}
 		rp = &domain.Repair{
-			AnomalyID: anomalyID, WellboreID: ownerID, Content: cleanContent, Crew: crew,
+			AnomalyID: anomalyID, WellboreID: a.WellboreID, Content: cleanContent, Crew: crew,
 			Status: domain.RepairInProgress, StartedAt: now, Deadline: deadline,
 		}
 		if err := s.Repairs.Create(ctx, tx, rp); err != nil {

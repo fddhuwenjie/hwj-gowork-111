@@ -157,6 +157,60 @@ func TestAnomalyRepairRetestChain(t *testing.T) {
 	}
 }
 
+// TestRepairInheritsWellboreFromAnomaly 维修工单必须继承异常所在井筒。
+// 回归：维修内容含前后空格时，曾误把井筒归属置为 0，导致按该井筒查不到工单、
+// 详情页井筒归属为空。
+func TestRepairInheritsWellboreFromAnomaly(t *testing.T) {
+	e := newTestEnv(t)
+	wellboreID, _, ruleID := e.scaffold()
+	plan := e.submitReadyPlan(wellboreID, ruleID, "PL-R")
+
+	plan, _ = e.svc.GetPlan(e.ctx, plan.ID)
+	test, err := e.svc.StartPlanTest(e.ctx, plan.ID, plan.Version, 1, "阶段1", 15)
+	e.must(err)
+	_, err = e.svc.AddReadings(e.ctx, test.ID, []domain.ReadingInput{
+		{SensorCode: "P1", StageNo: 1, PressureMPa: 35.0, MeasuredAt: baseTime.Add(time.Hour)},
+	})
+	e.must(err)
+	seal, err := e.svc.SealTest(e.ctx, test.ID, test.Version)
+	e.must(err)
+	if len(seal.AnomalyIDs) == 0 {
+		t.Fatal("越限读数必须生成异常")
+	}
+	anomalyID := seal.AnomalyIDs[0]
+	anomaly, err := e.svc.LocateAnomaly(e.ctx, anomalyID, 1, "定位到井口阀门泄漏")
+	e.must(err)
+
+	// 维修内容带前后空格，仍须继承异常所在井筒。
+	repair, err := e.svc.CreateRepair(e.ctx, anomalyID, anomaly.Version, " 更换阀门 ", "检修一班",
+		baseTime.Add(72*time.Hour))
+	e.must(err)
+	if repair.WellboreID != wellboreID {
+		t.Fatalf("维修工单应继承异常所在井筒 %d，实际 %d", wellboreID, repair.WellboreID)
+	}
+	if repair.Content != "更换阀门" {
+		t.Fatalf("维修内容应去前后空格，实际 %q", repair.Content)
+	}
+
+	// 详情页与按井筒查询应能找到该工单。
+	got, err := e.svc.GetRepair(e.ctx, repair.ID)
+	e.must(err)
+	if got.WellboreID != wellboreID {
+		t.Fatalf("详情页井筒归属应为 %d，实际 %d", wellboreID, got.WellboreID)
+	}
+	list, _, err := e.svc.ListRepairs(e.ctx, wellboreID, 0, 10)
+	e.must(err)
+	var found bool
+	for _, r := range list {
+		if r.ID == repair.ID {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("按井筒 %d 查询不到维修工单 %d", wellboreID, repair.ID)
+	}
+}
+
 // TestLateReadingNeverOverwritesPermit 迟到数据不得覆盖已签发许可。
 func TestLateReadingNeverOverwritesPermit(t *testing.T) {
 	e := newTestEnv(t)
