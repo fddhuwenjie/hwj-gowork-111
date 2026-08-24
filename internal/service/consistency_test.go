@@ -158,6 +158,55 @@ func TestSealRollback(t *testing.T) {
 	}
 }
 
+// TestIssuePermitStaleVersionConflict 过期版本签发许可：必须返回 version_conflict，
+// 且事务整体回滚——不得残留许可记录、审计记录，计划不得迁移到 permitted。
+// 许可创建与计划迁移必须原子完成。
+func TestIssuePermitStaleVersionConflict(t *testing.T) {
+	e := newTestEnv(t)
+	wellboreID, _, ruleID := e.scaffold()
+	plan := e.submitReadyPlan(wellboreID, ruleID, "PL-SVC")
+	e.runStage(plan, 1, 15, 15.0, baseTime.Add(time.Hour))
+	e.runStage(plan, 2, 25, 25.0, baseTime.Add(2*time.Hour))
+	plan, err := e.svc.GetPlan(e.ctx, plan.ID)
+	e.must(err)
+	if _, err := e.svc.ReviewPlan(e.ctx, plan.ID, plan.Version, "李四"); err != nil {
+		e.must(err)
+	}
+	plan, err = e.svc.GetPlan(e.ctx, plan.ID)
+	e.must(err)
+	current := plan.Version
+	// 模拟并发：计划在审核人持有的快照之后被改动（version 自增，状态不变）。
+	_, err = e.db.ExecContext(context.Background(),
+		`UPDATE plan SET version=version+1, updated_at=? WHERE id=?`,
+		domain.FormatTime(baseTime), plan.ID)
+	e.must(err)
+	// 审核人仍持有过期 version → 必须返回 version_conflict。
+	_, err = e.svc.IssuePermit(e.ctx, plan.ID, current, "PM-SVC", "李四",
+		baseTime.Add(3*time.Hour), baseTime.AddDate(0, 3, 0))
+	if err == nil || domain.CodeOf(err) != domain.CodeVersionConflict {
+		t.Fatalf("过期版本签发许可应返回 version_conflict，实际 %v", err)
+	}
+	// 不得残留无法追溯的许可记录。
+	perm, err := e.svc.Permits.GetByPlan(e.ctx, e.db, plan.ID)
+	e.must(err)
+	if perm != nil {
+		t.Fatalf("版本冲突后不得残留许可记录，实际 %+v", perm)
+	}
+	// 审计不得残留签发记录。
+	var n int
+	e.must(e.db.QueryRowContext(context.Background(),
+		`SELECT COUNT(1) FROM audit_log WHERE action = 'permit.issue'`).Scan(&n))
+	if n != 0 {
+		t.Fatal("版本冲突后不得残留签发审计")
+	}
+	// 计划不得迁移到 permitted。
+	after, err := e.svc.GetPlan(e.ctx, plan.ID)
+	e.must(err)
+	if after.Status == domain.PlanPermitted {
+		t.Fatalf("版本冲突后计划不得迁移到 permitted，实际 %s", after.Status)
+	}
+}
+
 // TestIssuePermitRollback 许可签发回滚：前置缺口导致失败时许可不落库。
 func TestIssuePermitRollback(t *testing.T) {
 	e := newTestEnv(t)

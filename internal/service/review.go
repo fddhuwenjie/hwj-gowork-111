@@ -188,7 +188,9 @@ func (s *Service) IssuePermit(ctx context.Context, planID, version int64, permit
 			permit.SnapshotID = plan.FrozenSnapshotID
 			return err
 		}
-		if err := s.Plans.TransitStatus(ctx, tx, planID, plan.Version,
+		// 许可创建与计划迁移必须原子完成：用调用方携带的 version 做乐观锁，
+		// 版本不一致则返回 version_conflict，事务整体回滚（含已签发的许可与审计）。
+		if err := s.Plans.TransitStatus(ctx, tx, planID, version,
 			domain.PlanPermitted, domain.FormatTime(now)); err != nil {
 			return err
 		}
