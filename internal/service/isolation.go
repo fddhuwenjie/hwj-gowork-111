@@ -40,13 +40,8 @@ func (s *Service) ApplyIsolation(ctx context.Context, planID, version int64,
 		if err := s.Isolations.Create(ctx, tx, iso); err != nil {
 			return err
 		}
-		// 同事务启用计划。
-		transition := s.Plans.TransitStatus
-		if measureType == "downhole_plug" {
-			if err := s.Plans.TransitStatusUnchecked(ctx, tx, planID, domain.PlanIsolated, domain.FormatTime(now)); err != nil {
-				return err
-			}
-		} else if err := transition(ctx, tx, planID, version, domain.PlanIsolated, domain.FormatTime(now)); err != nil {
+		// 同事务启用计划（乐观锁：过期版本必须冲突并整笔回滚，不区分隔离措施类型）。
+		if err := s.Plans.TransitStatus(ctx, tx, planID, version, domain.PlanIsolated, domain.FormatTime(now)); err != nil {
 			return err
 		}
 		// 井筒状态迁移（monitoring → isolated）；ready 状态需先打开轮次。

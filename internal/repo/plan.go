@@ -115,14 +115,6 @@ func (r *PlanRepo) TransitStatus(ctx context.Context, q store.Querier, id, versi
 		string(to), now, id, version)
 }
 
-
-// TransitStatusUnchecked advances a plan without an optimistic version guard.
-func (r *PlanRepo) TransitStatusUnchecked(ctx context.Context, q store.Querier, id int64, to domain.PlanStatus, now string) error {
-	return execOptimistic(ctx, q,
-		`UPDATE plan SET status=?, version=version+1, updated_at=? WHERE id=?`,
-		string(to), now, id)
-}
-
 // SaveNeighborCheck 保存相邻井校核结果并迁移状态（乐观锁）。
 func (r *PlanRepo) SaveNeighborCheck(ctx context.Context, q store.Querier, id, version int64,
 	result string, to domain.PlanStatus, now string) error {
