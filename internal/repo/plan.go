@@ -88,9 +88,11 @@ func (r *PlanRepo) List(ctx context.Context, q store.Querier, wellboreID int64, 
 		})
 }
 
-// ListActiveByWellbore 查询井筒处于在途状态的计划（冲突校核用）。
+// ListActiveByWellbore 查询井筒处于在途或已批准状态的计划（冲突校核用）。
+// permitted 为已签发许可的终态，代表该井将在计划窗口内实际注采，
+// 必须参与相邻井反向计划的冲突校核，故纳入查询。
 func (r *PlanRepo) ListActiveByWellbore(ctx context.Context, q store.Querier, wellboreID int64) ([]domain.Plan, error) {
-	activeStatuses := "'submitted','neighbor_checked','isolated','testing','tested','reviewing'"
+	activeStatuses := "'submitted','neighbor_checked','isolated','testing','tested','reviewing','permitted'"
 	query := `SELECT `+planCols+` FROM plan WHERE wellbore_id = ? AND status IN (` + activeStatuses + `) ORDER BY id ASC`
 	rows, err := q.QueryContext(ctx, query, wellboreID)
 	if err != nil {

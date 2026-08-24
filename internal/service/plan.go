@@ -127,7 +127,9 @@ func (s *Service) ComputeConflicts(ctx context.Context, q store.Querier, plan *d
 			if other.ID == plan.ID {
 				continue
 			}
-			if other.Status == domain.PlanPermitted {
+			// rejected/cancelled 为终态且不会实际注采，不参与冲突校核；
+			// permitted（已批准）代表该井将在计划窗口内实际注采，必须参与校核。
+			if other.Status == domain.PlanRejected || other.Status == domain.PlanCancelled {
 				continue
 			}
 			if other.PlannedStart.IsZero() || other.PlannedEnd.IsZero() {
