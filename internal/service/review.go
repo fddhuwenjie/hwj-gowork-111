@@ -79,7 +79,7 @@ func (s *Service) computePreconditionGaps(ctx context.Context, q store.Querier,
 		}
 		activeCount++
 		if !sn.CalibrationCovers(plan.FrozenMinPressure, plan.FrozenMaxPressure,
-			plan.PlannedStart.AddDate(0, 0, 1), plan.PlannedEnd) {
+			plan.PlannedStart, plan.PlannedEnd) {
 			gaps = append(gaps, fmt.Sprintf("传感器 %s 校准未覆盖计划检测区间", sn.Code))
 		}
 	}

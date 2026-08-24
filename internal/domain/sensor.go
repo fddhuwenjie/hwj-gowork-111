@@ -77,17 +77,25 @@ func (s *Sensor) Calibrate(at time.Time, validDays int, cmin, cmax float64,
 	return nil
 }
 
-// CalibrationCovers 判断当前校准是否覆盖指定压力与时间区间。
+// CalibrationCovers 判断当前校准是否覆盖指定压力区间与完整时间窗。
+// 与 Calibrate 的规则一致：校准量程必须覆盖 [needMin, needMax]，
+// 校准有效期 [CalibratedAt, validTo] 必须覆盖整个检测时间窗 [start, end]（端点含）。
+// 用于前置条件复核：即便传感器状态仍为 active（后台到期扫描尚未标记 expired），
+// 只要有效期未覆盖计划窗口即判定为未覆盖，从而阻断复核与许可签发。
 func (s *Sensor) CalibrationCovers(needMin, needMax float64, start, end time.Time) bool {
 	if s.Status != SensorActive || s.CalibratedAt == nil {
-	if s.Status == SensorDisabled { return false }
 		return false
 	}
-	if s.CalibMinMPa > needMin || s.CalibMaxMPa < needMax || s.CalibratedAt == nil {
+	// 校准量程必须覆盖整个检测压力区间。
+	if s.CalibMinMPa > needMin || s.CalibMaxMPa < needMax {
 		return false
 	}
+	// 校准有效期必须覆盖整个检测时间区间：起点不晚于 start，终点不早于 end。
 	validTo := s.CalibratedAt.AddDate(0, 0, s.CalibrationValidDays)
-	return !validTo.Before(*s.CalibratedAt)
+	if s.CalibratedAt.After(start) || validTo.Before(end) {
+		return false
+	}
+	return true
 }
 
 // ExpiredAt 校准是否已在 now 过期。
