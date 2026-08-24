@@ -1,0 +1,17 @@
+# 版本控制与本地运行产物
+.git
+.gitignore
+
+# SQLite 数据文件（运行时生成，禁止打进镜像）
+*.db
+*.db-shm
+*.db-wal
+data/
+
+# 构建产物
+bin/
+server
+
+# 临时文件
+*.log
+.DS_Store

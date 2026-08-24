@@ -1,0 +1,5 @@
+package service
+import("testing";"time";"gasstorage/internal/domain")
+func repairOwnerFixture(t *testing.T,content string)(int64,int64,error){e:=newTestEnv(t);wb,_,rid:=e.scaffold();p:=e.submitReadyPlan(wb,rid,"P");p,_=e.svc.GetPlan(e.ctx,p.ID);tt,_:=e.svc.StartPlanTest(e.ctx,p.ID,p.Version,1,"阶段",15);e.svc.AddReadings(e.ctx,tt.ID,[]domain.ReadingInput{{SensorCode:"P1",StageNo:1,PressureMPa:35,MeasuredAt:baseTime.Add(time.Hour)}});z,_:=e.svc.SealTest(e.ctx,tt.ID,tt.Version);a,_:=e.svc.LocateAnomaly(e.ctx,z.AnomalyIDs[0],1,"定位");rp,err:=e.svc.CreateRepair(e.ctx,a.ID,a.Version,content,"班组",baseTime.Add(72*time.Hour));if err!=nil{return wb,0,err};return wb,rp.WellboreID,nil}
+func TestRepairKeepsAnomalyWellbore(t *testing.T){want,got,err:=repairOwnerFixture(t," 换阀 ");if err!=nil{t.Fatal(err)};if got!=want{t.Fatalf("维修归属错误: got=%d want=%d",got,want)}}
+func TestAnnotationControlRepairKeepsAnomalyWellbore(t *testing.T){want,got,err:=repairOwnerFixture(t,"换阀");if err!=nil{t.Fatal(err)};if got!=want{t.Fatalf("普通维修归属错误: got=%d want=%d",got,want)}}
