@@ -3,6 +3,7 @@ package repo
 import (
 	"context"
 	"database/sql"
+	"errors"
 
 	"gasstorage/internal/domain"
 	"gasstorage/internal/store"
@@ -105,6 +106,24 @@ func (r *RoundRepo) ListOpenByReason(ctx context.Context, q store.Querier,
 		out = append(out, *rd)
 	}
 	return out, rows.Err()
+}
+
+// OpenByWellboreAndReason 查询指定井筒当前 open 的指定原因轮次（至多一条）。
+// 每个计划只能复用本井筒的开放轮次，绝不可跨井筒复用。
+func (r *RoundRepo) OpenByWellboreAndReason(ctx context.Context, q store.Querier,
+	wellboreID int64, reason domain.RoundReason) (*domain.DetectionRound, error) {
+	row := q.QueryRowContext(ctx,
+		`SELECT `+roundCols+` FROM detection_round
+		 WHERE wellbore_id = ? AND reason = ? AND status = 'open'
+		 ORDER BY opened_at DESC, id DESC LIMIT 1`, wellboreID, string(reason))
+	rd, err := scanRound(row)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return rd, nil
 }
 
 // Seal 封存轮次（乐观锁）。

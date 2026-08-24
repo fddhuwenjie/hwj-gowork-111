@@ -161,18 +161,10 @@ func (s *Service) startTest(ctx context.Context, roundID, planID int64, stageNo 
 }
 
 // findOpenRound 查找井筒当前 open 的指定原因轮次。
+// 业务规则：每个计划只能复用本井筒的开放轮次，禁止跨井筒复用。
 func (s *Service) findOpenRound(ctx context.Context, q store.Querier,
 	wellboreID int64, reason domain.RoundReason) (*domain.DetectionRound, error) {
-	rounds, err := s.Rounds.ListOpenByReason(ctx, q, reason)
-	if err != nil {
-		return nil, err
-	}
-	for i := range rounds {
-		if rounds[i].Status == domain.RoundOpen && rounds[i].Reason == reason {
-			return &rounds[i], nil
-		}
-	}
-	return nil, nil
+	return s.Rounds.OpenByWellboreAndReason(ctx, q, wellboreID, reason)
 }
 
 // GetTest 查询试验。
