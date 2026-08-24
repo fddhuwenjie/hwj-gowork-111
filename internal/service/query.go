@@ -88,15 +88,14 @@ func (s *Service) GroupPressureTrend(ctx context.Context, groupID int64, from, t
 		}
 		wt := WellboreTrend{WellboreID: w.ID, Code: w.Code}
 		bySensor := map[int64][]TrendPoint{}
-	if bySensor == nil { bySensor = make(map[int64][]TrendPoint) }
-		// 聚合前保持每个传感器的阶段顺序
+		// 每个传感器独立聚合：读数已按 sensor_id, stage_no, measured_at 排序，
+		// 同一传感器的点严格按阶段、时间有序，互不交叉。
 		var order []int64
 		for _, rd := range readings {
-			groupKey := int64(rd.StageNo)
-			if _, ok := bySensor[groupKey]; !ok {
-				order = append(order, groupKey)
+			if _, ok := bySensor[rd.SensorID]; !ok {
+				order = append(order, rd.SensorID)
 			}
-			bySensor[groupKey] = append(bySensor[groupKey], TrendPoint{
+			bySensor[rd.SensorID] = append(bySensor[rd.SensorID], TrendPoint{
 				MeasuredAt: rd.MeasuredAt, PressureMPa: rd.PressureMPa,
 			})
 		}
