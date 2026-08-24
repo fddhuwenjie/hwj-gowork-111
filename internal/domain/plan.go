@@ -77,7 +77,6 @@ var planTransitions = map[PlanStatus][]PlanStatus{
 	PlanTesting:         {PlanTested, PlanRejected},
 	PlanTested:          {PlanReviewing, PlanRejected},
 	PlanReviewing:       {PlanPermitted, PlanRejected},
-	PlanRejected:        {PlanNeighborChecked, PlanIsolated},
 }
 
 // Transit 校验计划状态迁移。

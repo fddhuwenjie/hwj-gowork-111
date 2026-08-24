@@ -25,11 +25,7 @@ func (s *Service) ApplyIsolation(ctx context.Context, planID, version int64,
 		if err != nil {
 			return err
 		}
-		if plan.Status == domain.PlanRejected {
-			plan.Status = domain.PlanNeighborChecked
-			plan.NeighborCheckResult = ""
-			plan.UpdatedAt = s.clk.Now()
-		}
+		// rejected 是终态：被邻井校核驳回的计划不得通过登记隔离恢复执行。
 		if err := plan.Transit(domain.PlanIsolated); err != nil {
 			return err
 		}

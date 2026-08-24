@@ -236,3 +236,80 @@ func TestPlanRejectedByOpenAnomaly(t *testing.T) {
 		t.Fatalf("缺口应包含未关闭异常: %v", gaps)
 	}
 }
+
+// TestRejectedPlanCannotBeResurrectedByIsolation 被邻井校核驳回的计划是终态，
+// 现场登记隔离措施时不得把它恢复到 isolated。
+func TestRejectedPlanCannotBeResurrectedByIsolation(t *testing.T) {
+	e := newTestEnv(t)
+	site, err := e.svc.CreateSite(e.ctx, "S1", "库", "")
+	e.must(err)
+	grp, err := e.svc.CreateGroup(e.ctx, site.ID, "G1", "组")
+	e.must(err)
+	// 同井组两口井：注气 + 采气（反向注采）。
+	wb1, err := e.svc.CreateWellbore(e.ctx, grp.ID, "W-INJ", "注气井",
+		domain.WellInjection, domain.RiskLow, 1000)
+	e.must(err)
+	wb2, err := e.svc.CreateWellbore(e.ctx, grp.ID, "W-WDR", "采气井",
+		domain.WellWithdrawal, domain.RiskLow, 1000)
+	e.must(err)
+	for _, wb := range []*domain.Wellbore{wb1, wb2} {
+		_, err = e.svc.AddCasing(e.ctx, wb.ID, 1, "生产套管", 177.8, 8, 0, 900, "N80")
+		e.must(err)
+		_, err = e.svc.CompleteStructure(e.ctx, wb.ID, 1)
+		e.must(err)
+		// 各自登记并校准传感器。
+		sn, err := e.svc.CreateSensor(e.ctx, wb.ID, "P-"+wb.Code, "wellhead", 0, 40, 0.5)
+		e.must(err)
+		start, end := planWindow()
+		_, err = e.svc.CalibrateSensor(e.ctx, sn.ID, 1, baseTime, 365, 0, 40, 5, 30, start, end)
+		e.must(err)
+	}
+	rv, err := e.svc.CreateRule(e.ctx, "RV1", "规则", 30, 5, 2, 40, 2, 60)
+	e.must(err)
+	if _, err := e.svc.PublishRule(e.ctx, rv.ID, 1); err != nil {
+		e.must(err)
+	}
+	start, end := planWindow()
+	// 先申报并校核注气计划（无冲突，进入 neighbor_checked）。
+	p1, err := e.svc.SubmitPlan(e.ctx, wb1.ID, "PL-INJ", domain.PlanInjection, 25, start, end, rv.ID)
+	e.must(err)
+	if _, err := e.svc.NeighborCheck(e.ctx, p1.ID, p1.Version); err != nil {
+		e.must(err)
+	}
+	// 再申报采气计划：时间窗与注气计划重叠且反向注采 → blocking 冲突 → 被驳回。
+	p2, err := e.svc.SubmitPlan(e.ctx, wb2.ID, "PL-WDR", domain.PlanWithdrawal, 10, start, end, rv.ID)
+	e.must(err)
+	conflicts, err := e.svc.NeighborCheck(e.ctx, p2.ID, p2.Version)
+	e.must(err)
+	if len(conflicts) == 0 || conflicts[0].Level != "blocking" {
+		t.Fatalf("反向注采重叠应为 blocking 冲突: %+v", conflicts)
+	}
+	p2, err = e.svc.GetPlan(e.ctx, p2.ID)
+	e.must(err)
+	if p2.Status != domain.PlanRejected {
+		t.Fatalf("存在阻断冲突的计划应被驳回，实际 %s", p2.Status)
+	}
+
+	// 现场对被驳回的计划登记隔离措施：不得把终态计划恢复到 isolated。
+	iso, err := e.svc.ApplyIsolation(e.ctx, p2.ID, p2.Version, "wellhead_valve", "张三")
+	if err == nil {
+		t.Fatalf("被驳回的计划禁止恢复执行，隔离却成功推进: %+v", iso)
+	}
+	if domain.CodeOf(err) != domain.CodeStateConflict {
+		t.Fatalf("应返回 state_conflict，实际 %v", err)
+	}
+	// 回滚验证：无隔离记录、计划仍为 rejected、校核结果未被清除。
+	active, err := e.svc.Isolations.ActiveByPlan(e.ctx, e.db, p2.ID)
+	e.must(err)
+	if active != nil {
+		t.Fatalf("被驳回计划不得残留隔离记录: %+v", active)
+	}
+	after, err := e.svc.GetPlan(e.ctx, p2.ID)
+	e.must(err)
+	if after.Status != domain.PlanRejected {
+		t.Fatalf("被驳回计划状态不得改变，实际 %s", after.Status)
+	}
+	if after.NeighborCheckResult == "" {
+		t.Fatal("被驳回计划的校核结果不得被清除")
+	}
+}
