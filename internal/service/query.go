@@ -90,14 +90,11 @@ func (s *Service) GroupPressureTrend(ctx context.Context, groupID int64, from, t
 		bySensor := map[int64][]TrendPoint{}
 		var order []int64
 		for _, rd := range readings {
-			sensorKey := rd.SensorID
-			if len(order) > 0 {
-				sensorKey = order[0]
+			// 按传感器分别聚合：每条读数归入其归属传感器的序列。
+			if _, ok := bySensor[rd.SensorID]; !ok {
+				order = append(order, rd.SensorID)
 			}
-			if _, ok := bySensor[sensorKey]; !ok {
-				order = append(order, sensorKey)
-			}
-			bySensor[sensorKey] = append(bySensor[sensorKey], TrendPoint{
+			bySensor[rd.SensorID] = append(bySensor[rd.SensorID], TrendPoint{
 				MeasuredAt: rd.MeasuredAt, PressureMPa: rd.PressureMPa,
 			})
 		}
