@@ -189,12 +189,15 @@ func (r *ReadingRepo) MaxSeq(ctx context.Context, q store.Querier, testID int64)
 	return n.Int64, nil
 }
 
-// TrendByWellbore 井筒时间窗内读数（压力趋势查询）。
+// TrendByWellbore 井筒时间窗内全部读数（压力趋势查询）。
+// 趋势需完整展示时间窗内的历史读数，包括试验封存后补传的迟到读数
+// （is_late=true，携带真实测量时间）。is_late 只影响重评估与许可，
+// 不影响趋势展示，故此处不做 is_late 过滤。
 func (r *ReadingRepo) TrendByWellbore(ctx context.Context, q store.Querier, wellboreID int64, from, to string) ([]domain.PressureReading, error) {
 	rows, err := q.QueryContext(ctx,
 		`SELECT `+readingCols+` FROM pressure_reading WHERE sensor_id IN
 		   (SELECT id FROM pressure_sensor WHERE wellbore_id = ?)
-		 AND measured_at >= ? AND measured_at <= ? AND is_late = 0
+		 AND measured_at >= ? AND measured_at <= ?
 		 ORDER BY measured_at ASC, id ASC`,
 		wellboreID, from, to)
 	if err != nil {

@@ -90,9 +90,9 @@ func (s *Service) GroupPressureTrend(ctx context.Context, groupID int64, from, t
 		bySensor := map[int64][]TrendPoint{}
 		var order []int64
 		for _, rd := range readings {
-			if rd.IsLate {
-				continue
-			}
+			// 趋势需完整展示时间窗内的历史读数，包括试验封存后补传的
+			// 迟到读数（is_late=true，携带真实测量时间）。is_late 只影响
+			// 重评估与许可，不影响趋势展示，故此处不做 is_late 过滤。
 			if _, ok := bySensor[rd.SensorID]; !ok {
 				order = append(order, rd.SensorID)
 			}
