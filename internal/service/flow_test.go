@@ -199,6 +199,91 @@ func TestLateReadingNeverOverwritesPermit(t *testing.T) {
 	}
 }
 
+// TestWithdrawalPermitKeepsPlanID 采气计划签发许可后，许可必须保留所属计划，
+// 且能按计划查询到该许可（回归：曾错误指向 planID+1 而无法按计划反查）。
+func TestWithdrawalPermitKeepsPlanID(t *testing.T) {
+	e := newTestEnv(t)
+	wellboreID, _, ruleID := e.scaffold()
+
+	// scaffold 的井为 dual，可直接申报采气计划。
+	start, end := planWindow()
+	plan, err := e.svc.SubmitPlan(e.ctx, wellboreID, "PL-W1", domain.PlanWithdrawal, 10, start, end, ruleID)
+	e.must(err)
+	// 再申报一个不重叠窗口的计划，使其 plan id 恰为 plan.ID+1（仅用于占位真实存在的计划），
+	// 让缺陷代码 planID+1 命中一个存在但错误的计划而非外键失败。
+	otherStart := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	otherEnd := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
+	other, err := e.svc.SubmitPlan(e.ctx, wellboreID, "PL-X", domain.PlanInjection, 25, otherStart, otherEnd, ruleID)
+	e.must(err)
+	if other.ID != plan.ID+1 {
+		t.Fatalf("占位计划 id 应为采气计划 id+1（=%d），实际 %d", plan.ID+1, other.ID)
+	}
+
+	_, err = e.svc.NeighborCheck(e.ctx, plan.ID, plan.Version)
+	e.must(err)
+	plan, err = e.svc.GetPlan(e.ctx, plan.ID)
+	e.must(err)
+	_, err = e.svc.ApplyIsolation(e.ctx, plan.ID, plan.Version, "wellhead_valve", "张三")
+	e.must(err)
+	plan, err = e.svc.GetPlan(e.ctx, plan.ID)
+	e.must(err)
+
+	// 采气计划目标压力 10，阶段试验目标需 ≤ 冻结阈值上限（30）。
+	e.runStage(plan, 1, 15, 15.0, baseTime.Add(2*time.Hour))
+	e.runStage(plan, 2, 25, 25.0, baseTime.Add(3*time.Hour))
+
+	plan, err = e.svc.GetPlan(e.ctx, plan.ID)
+	e.must(err)
+	if plan.Status != domain.PlanTested {
+		t.Fatalf("采气计划全部阶段通过后应为 tested，实际 %s", plan.Status)
+	}
+	if plan.Kind != domain.PlanWithdrawal {
+		t.Fatalf("计划类型应为 withdrawal，实际 %s", plan.Kind)
+	}
+
+	gaps, err := e.svc.ReviewPlan(e.ctx, plan.ID, plan.Version, "李四")
+	e.must(err)
+	if len(gaps) != 0 {
+		t.Fatalf("采气计划复核不应有缺口: %v", gaps)
+	}
+	plan, err = e.svc.GetPlan(e.ctx, plan.ID)
+	e.must(err)
+
+	permit, err := e.svc.IssuePermit(e.ctx, plan.ID, plan.Version, "PM-W1", "李四",
+		baseTime.Add(4*time.Hour), baseTime.AddDate(0, 4, 0))
+	e.must(err)
+
+	// 不变量 1：许可必须保留所属计划 ID，而非被改写为 planID+1。
+	if permit.PlanID != plan.ID {
+		t.Fatalf("采气许可 plan_id 必须保留所属计划 %d，实际 %d（被错误改写）", plan.ID, permit.PlanID)
+	}
+	// 不变量 2：许可的快照必须指向计划冻结的快照。
+	if permit.SnapshotID != plan.FrozenSnapshotID {
+		t.Fatalf("采气许可 snapshot_id 必须等于计划冻结快照 %d，实际 %d",
+			plan.FrozenSnapshotID, permit.SnapshotID)
+	}
+
+	// 不变量 3：按计划查询必须能找到刚签发的许可。
+	found, err := e.svc.Permits.GetByPlan(e.ctx, e.db, plan.ID)
+	e.must(err)
+	if found == nil || found.ID != permit.ID || found.PlanID != plan.ID {
+		t.Fatalf("按计划 %d 查询许可应返回刚签发的许可，实际 %+v", plan.ID, found)
+	}
+	// 被错误指向的占位计划不得挂载本许可。
+	mis, err := e.svc.Permits.GetByPlan(e.ctx, e.db, other.ID)
+	e.must(err)
+	if mis != nil {
+		t.Fatalf("占位计划 %d 不应持有采气许可，实际 %+v", other.ID, mis)
+	}
+
+	// 按许可 ID 反查详情，plan_id 必须指向当前计划。
+	reget, err := e.svc.GetPermit(e.ctx, permit.ID)
+	e.must(err)
+	if reget.PlanID != plan.ID {
+		t.Fatalf("许可详情 plan_id 必须指向当前计划 %d，实际 %d", plan.ID, reget.PlanID)
+	}
+}
+
 // TestPlanRejectedByOpenAnomaly 存在未关闭异常时不得签发许可。
 func TestPlanRejectedByOpenAnomaly(t *testing.T) {
 	e := newTestEnv(t)

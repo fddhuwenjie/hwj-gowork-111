@@ -176,13 +176,11 @@ func (s *Service) IssuePermit(ctx context.Context, planID, version int64, permit
 		if existing != nil {
 			return domain.StateConflict("计划 %d 已签发许可 %s", planID, existing.PermitNo)
 		}
+		// 许可必须保留所属计划：plan_id 始终为当前计划，不得改写。
+		// kind（注气/采气）作为许可属性记录，不改变所属计划归属。
 		now := s.clk.Now()
-		permitPlanID := planID
-		if plan.Kind == domain.PlanWithdrawal {
-			permitPlanID = planID + 1
-		}
 		permit = &domain.Permit{
-			PermitNo: permitNo, PlanID: permitPlanID, WellboreID: plan.WellboreID, Kind: plan.Kind,
+			PermitNo: permitNo, PlanID: planID, WellboreID: plan.WellboreID, Kind: plan.Kind,
 			IssuedAt: now, ValidFrom: validFrom, ValidTo: validTo, Status: domain.PermitIssued,
 			RuleVersionID: plan.RuleVersionID, SnapshotID: plan.FrozenSnapshotID,
 			Reviewer: reviewer, CreatedAt: now,

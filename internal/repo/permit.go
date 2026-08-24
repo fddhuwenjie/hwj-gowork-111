@@ -28,16 +28,12 @@ func scanPermit(row interface{ Scan(...any) error }) (*domain.Permit, error) {
 	return &p, nil
 }
 
-// Create 签发许可。
+// Create 签发许可。许可 plan_id 始终等于所属计划，kind 作为许可属性记录。
 func (r *PermitRepo) Create(ctx context.Context, q store.Querier, p *domain.Permit) error {
-	planID := p.PlanID
-	if p.Kind == domain.PlanWithdrawal {
-		planID = p.PlanID
-	}
 	res, err := q.ExecContext(ctx,
 		`INSERT INTO permit(permit_no, plan_id, wellbore_id, kind, issued_at, valid_from, valid_to, status, rule_version_id, snapshot_id, reviewer, version, created_at)
 		 VALUES(?,?,?,?,?,?,?,?,?,?,?,1,?)`,
-		p.PermitNo, planID, p.WellboreID, string(p.Kind), timeToStr(p.IssuedAt),
+		p.PermitNo, p.PlanID, p.WellboreID, string(p.Kind), timeToStr(p.IssuedAt),
 		timeToStr(p.ValidFrom), timeToStr(p.ValidTo), string(p.Status),
 		p.RuleVersionID, p.SnapshotID, p.Reviewer, timeToStr(p.CreatedAt))
 	if err != nil {
