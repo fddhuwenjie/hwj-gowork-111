@@ -171,7 +171,10 @@ func (s *Service) latestPublishedRule(ctx context.Context, q store.Querier) (*do
 			continue
 		}
 		r := rules[i]
-		if latest == nil || r.PublishedAt.Before(*latest.PublishedAt) {
+		// 取发布时间最新（published_at 最晚）的规则；发布时间相同时按 id 取最大，
+		// 以保证连续发布后新记录采用最新发布版本。
+		if latest == nil || r.PublishedAt.After(*latest.PublishedAt) ||
+			(r.PublishedAt.Equal(*latest.PublishedAt) && r.ID > latest.ID) {
 			latest = &r
 		}
 	}
