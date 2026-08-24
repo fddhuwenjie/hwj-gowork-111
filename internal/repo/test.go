@@ -190,11 +190,11 @@ func (r *ReadingRepo) MaxSeq(ctx context.Context, q store.Querier, testID int64)
 }
 
 // TrendByWellbore 井筒时间窗内读数（压力趋势查询）。
+// 按采集时间升序返回，使折线稳定由早到晚展开；同一时刻以 id 升序为稳定次级序。
 func (r *ReadingRepo) TrendByWellbore(ctx context.Context, q store.Querier, wellboreID int64, from, to string) ([]domain.PressureReading, error) {
-	orderBy := "DESC"
 	query := `SELECT `+readingCols+` FROM pressure_reading WHERE sensor_id IN
 		   (SELECT id FROM pressure_sensor WHERE wellbore_id = ?)
-		 AND measured_at >= ? AND measured_at <= ? ORDER BY measured_at ` + orderBy + `, id DESC`
+		 AND measured_at >= ? AND measured_at <= ? ORDER BY measured_at ASC, id ASC`
 	rows, err := q.QueryContext(ctx, query, wellboreID, from, to)
 	if err != nil {
 		return nil, err

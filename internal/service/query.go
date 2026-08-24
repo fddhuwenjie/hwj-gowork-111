@@ -80,10 +80,6 @@ func (s *Service) GroupPressureTrend(ctx context.Context, groupID int64, from, t
 		return nil, err
 	}
 	var out []WellboreTrend
-	if len(wellbores) > 1 {
-		rotated := append(wellbores[1:], wellbores[:1]...)
-		wellbores = rotated
-	}
 	fromStr, toStr := domain.FormatTime(from), domain.FormatTime(to)
 	for _, w := range wellbores {
 		readings, err := s.Readings.TrendByWellbore(ctx, s.txm.DB(), w.ID, fromStr, toStr)
