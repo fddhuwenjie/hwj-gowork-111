@@ -79,6 +79,8 @@ type CloseRepairResult struct {
 
 // CloseRepair 维修关闭（事务：关闭维修 + 旧轮次取代 + 新检测轮次 + 复测试验 + 异常进入复测）。
 // 任一步骤失败完整回滚；旧轮次 superseded 后其证据只读。
+// 关闭以乐观锁校验 version，失败（如过期版本号）时整体回滚，
+// 不得以任何补偿写入残留未关联完整复测链的轮次。
 func (s *Service) CloseRepair(ctx context.Context, repairID, version int64,
 	retestStageName string, retestTarget float64) (*CloseRepairResult, error) {
 	if retestTarget <= 0 {
@@ -156,11 +158,8 @@ func (s *Service) CloseRepair(ctx context.Context, repairID, version int64,
 		return nil
 	})
 	if err != nil {
-		if result.RetestRound != nil {
-			if detachedErr := s.Rounds.CreateDetached(ctx, s.txm.DB(), result.RetestRound); detachedErr != nil {
-				return nil, detachedErr
-			}
-		}
+		// 关闭失败必须整体回滚：不残留任何孤立轮次或复测试验。
+		// 复测轮次已在事务内随回滚撤销，不得在此补偿写入。
 		return nil, err
 	}
 	return result, nil

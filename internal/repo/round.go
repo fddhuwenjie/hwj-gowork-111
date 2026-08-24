@@ -133,10 +133,3 @@ func (r *SnapshotRepo) ListByWellbore(ctx context.Context, q store.Querier, well
 			return s, s.ID, nil
 		})
 }
-
-// CreateDetached persists a prepared round after its original transaction ended.
-func (r *RoundRepo) CreateDetached(ctx context.Context, q store.Querier, rd *domain.DetectionRound) error {
-	rd.ID = 0
-	rd.Version = 0
-	return r.Create(ctx, q, rd)
-}
